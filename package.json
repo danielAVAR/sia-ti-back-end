@@ -1,0 +1,57 @@
+{
+  "name": "sia-ti-back-end",
+  "version": "1.0.0",
+  "description": "Sistema inteligente de analisis de incidentes tecnologicos y asistencia mediante ia ",
+  "keywords": [
+    "NodeJS",
+    "ExpressJS",
+    "MySQL"
+  ],
+  "homepage": "https://github.com/danielAVAR/sia-ti-back-end#readme",
+  "bugs": {
+    "url": "https://github.com/danielAVAR/sia-ti-back-end/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/danielAVAR/sia-ti-back-end.git"
+  },
+  "license": "ISC",
+  "contributors": [
+    {
+      "name": "Daniel Aguilar",
+      "url": "https://github.com/danielAVAR"
+    },
+    {
+      "name": "lemical07",
+      "url": "https://github.com/lemical07"
+    },
+    {
+      "name": "WilKtu",
+      "url": "https://github.com/WilKtu"
+    }
+  ],
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "dev": "nodemon server.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "express-validator": "^7.3.2",
+    "jsonwebtoken": "^9.0.3",
+    "mysql2": "^3.24.6",
+    "passport": "^0.7.0",
+    "passport-jwt": "^4.0.1",
+    "semver": "^7.8.6",
+    "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}

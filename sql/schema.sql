@@ -1,0 +1,3 @@
+CREATE DATABASE IF NOT EXISTS sai_ti; 
+
+USE sai_ti;
