@@ -34,7 +34,8 @@
   "main": "server.js",
   "scripts": {
     "dev": "nodemon server.js",
-    "start": "node server.js"
+    "start": "node server.js",
+    "seed:generate": "node scripts/generate-incidents-seed.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
