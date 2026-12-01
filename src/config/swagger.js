@@ -2,6 +2,7 @@ import { env } from './env.js';
 import { apiVersion } from '../utils/version.js';
 import { incidentPaths, incidentSchemas } from '../docs/incidents.docs.js';
 import { analyticsPaths } from '../docs/analytics.docs.js';
+import { assistPaths, assistSchemas } from '../docs/assist.docs.js';
 
 // Especificacion OpenAPI. Cada modulo agrega sus rutas en `paths`.
 const swaggerSpec = {
@@ -17,6 +18,7 @@ const swaggerSpec = {
   tags: [
     { name: 'Incidentes', description: 'Registro, consulta y cambio de estado (RF01).' },
     { name: 'Analisis', description: 'Indicadores calculados con SQL sobre los incidentes (RF06).' },
+    { name: 'Historial IA', description: 'Consultas IA por incidente y sus estados (RF08).' },
     { name: 'Sistema', description: 'Informacion de la API.' },
   ],
   paths: {
@@ -29,6 +31,7 @@ const swaggerSpec = {
     },
     ...incidentPaths,
     ...analyticsPaths,
+    ...assistPaths,
   },
   components: {
     parameters: {
@@ -36,6 +39,7 @@ const swaggerSpec = {
     },
     schemas: {
       ...incidentSchemas,
+      ...assistSchemas,
       Error: {
         type: 'object',
         properties: {
