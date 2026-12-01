@@ -1,5 +1,6 @@
 import { env } from './env.js';
 import { apiVersion } from '../utils/version.js';
+import { incidentPaths, incidentSchemas } from '../docs/incidents.docs.js';
 
 // Especificacion OpenAPI. Cada modulo agrega sus rutas en `paths`.
 const swaggerSpec = {
@@ -12,7 +13,10 @@ const swaggerSpec = {
       'Gestion de incidentes (RF01), analisis de datos (RF06) e historial de consultas IA (RF08).',
   },
   servers: [{ url: `http://localhost:${env.port}/api`, description: 'Desarrollo local' }],
-  tags: [{ name: 'Sistema', description: 'Informacion de la API.' }],
+  tags: [
+    { name: 'Incidentes', description: 'Registro, consulta y cambio de estado (RF01).' },
+    { name: 'Sistema', description: 'Informacion de la API.' },
+  ],
   paths: {
     '/version': {
       get: {
@@ -21,12 +25,14 @@ const swaggerSpec = {
         responses: { 200: { description: 'Version de package.json.' } },
       },
     },
+    ...incidentPaths,
   },
   components: {
     parameters: {
       Id: { name: 'id', in: 'path', required: true, schema: { type: 'integer', minimum: 1 } },
     },
     schemas: {
+      ...incidentSchemas,
       Error: {
         type: 'object',
         properties: {
