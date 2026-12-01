@@ -40,6 +40,8 @@ export function buildIncidentWhere(f = {}, alias = 'i') {
 
   return {
     where: conditions.length ? `WHERE ${conditions.join(' AND ')}` : '',
+    // Mismas condiciones sin WHERE, para usarlas en un JOIN ... ON o despues de otro AND
+    conditions: conditions.join(' AND '),
     params,
   };
 }

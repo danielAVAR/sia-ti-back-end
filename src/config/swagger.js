@@ -1,6 +1,7 @@
 import { env } from './env.js';
 import { apiVersion } from '../utils/version.js';
 import { incidentPaths, incidentSchemas } from '../docs/incidents.docs.js';
+import { analyticsPaths } from '../docs/analytics.docs.js';
 
 // Especificacion OpenAPI. Cada modulo agrega sus rutas en `paths`.
 const swaggerSpec = {
@@ -15,6 +16,7 @@ const swaggerSpec = {
   servers: [{ url: `http://localhost:${env.port}/api`, description: 'Desarrollo local' }],
   tags: [
     { name: 'Incidentes', description: 'Registro, consulta y cambio de estado (RF01).' },
+    { name: 'Analisis', description: 'Indicadores calculados con SQL sobre los incidentes (RF06).' },
     { name: 'Sistema', description: 'Informacion de la API.' },
   ],
   paths: {
@@ -26,6 +28,7 @@ const swaggerSpec = {
       },
     },
     ...incidentPaths,
+    ...analyticsPaths,
   },
   components: {
     parameters: {
