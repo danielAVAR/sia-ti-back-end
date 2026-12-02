@@ -8,6 +8,7 @@ import { validate } from '../middlewares/validate.middleware.js';
 import { indexArticleDto } from '../dtos/assist.dto.js';
 import catalogsRoutes from './catalogs.routes.js';
 import knowledgeRoutes from './knowledge.routes.js';
+import ratingsRoutes from './ratings.routes.js';
 
 const router = Router();
 
@@ -23,6 +24,7 @@ router.use('/assists', assistsRouter);
 router.use('/search', semanticSearchRouter);
 router.use('/analytics', analyticsRoutes);
 router.use('/knowledge', knowledgeRoutes);
+router.use('/responses', ratingsRoutes);
 
 router.post('/knowledge/:id/index', validate(indexArticleDto), async (req, res, next) => {
   try {
