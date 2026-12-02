@@ -1,38 +1,38 @@
 import db from '../config/db.js';
 import { configuracionIA } from '../config/ai.config.js';
-import { ClienteN8n } from '../integrations/n8n.client.js';
+import { crearClienteN8n } from '../integrations/n8n.client.js';
+import { mapearArticuloAContrato } from '../integrations/n8n.mapper.js';
+import { ErrorSolicitudInvalidaN8n } from '../integrations/n8n.errors.js';
 import * as history from './history.service.js';
-import { ErrorSolicitudInvalida } from '../utils/ai.errors.js';
-import { LIMITES_IA } from '../utils/constantes.js';
 
-const { TOP_K_MINIMO, TOP_K_MAXIMO } = LIMITES_IA;
+const TOP_K_MINIMO = 3;
+const TOP_K_MAXIMO = 5;
 const MENSAJE_SIN_INFORMACION = 'No se encontro informacion suficiente en la base de conocimiento.';
 
 function validarSolicitudConsulta(cuerpo, configuracion) {
   const query = typeof cuerpo?.query === 'string' ? cuerpo.query.trim() : '';
   if (!query) {
-    throw new ErrorSolicitudInvalida('La descripcion o consulta no puede estar vacia');
+    throw new ErrorSolicitudInvalidaN8n('La descripcion o consulta no puede estar vacia');
   }
 
   const topK = cuerpo?.topK !== undefined ? Number(cuerpo.topK) : configuracion.topK;
   if (!Number.isInteger(topK) || topK < TOP_K_MINIMO || topK > TOP_K_MAXIMO) {
-    throw new ErrorSolicitudInvalida(`topK debe ser un entero entre ${TOP_K_MINIMO} y ${TOP_K_MAXIMO}`);
+    throw new ErrorSolicitudInvalidaN8n(`topK debe ser un entero entre ${TOP_K_MINIMO} y ${TOP_K_MAXIMO}`);
   }
 
-  const threshold = cuerpo?.threshold !== undefined ? Number(cuerpo.threshold) : configuracion.similarityThreshold;
+  const umbralDefecto = configuracion.umbralSimilitud ?? configuracion.similarityThreshold ?? 0.75;
+  const threshold = cuerpo?.threshold !== undefined ? Number(cuerpo.threshold) : umbralDefecto;
   if (Number.isNaN(threshold) || threshold < 0 || threshold > 1) {
-    throw new ErrorSolicitudInvalida('threshold debe ser un numero entre 0 y 1');
+    throw new ErrorSolicitudInvalidaN8n('threshold debe ser un numero entre 0 y 1');
   }
 
   return { query, topK, threshold };
 }
 
 function esArticuloElegible(fila) {
-  const tieneActivo = fila.activo !== undefined || fila.is_active !== undefined;
-  const activo = tieneActivo ? Boolean(fila.activo ?? fila.is_active) : fila.estado === 'PUBLICADO';
+  const mapeado = mapearArticuloAContrato(fila);
   const tieneVerificado = fila.verificado !== undefined || fila.is_verified !== undefined;
-  const verificado = tieneVerificado ? Boolean(fila.verificado ?? fila.is_verified) : fila.estado === 'PUBLICADO';
-  return activo && verificado;
+  return mapeado.status === 'active' && (tieneVerificado ? mapeado.verified : true);
 }
 
 export class ServicioAsistenciaIA {
@@ -48,7 +48,7 @@ export class ServicioAsistenciaIA {
 
   async buscarSemanticamente(cuerpo) {
     const payload = validarSolicitudConsulta(cuerpo, this.#configuracion);
-    const respuesta = await this.#clienteN8n.buscarSemanticamente(payload);
+    const respuesta = await this.#clienteN8n.buscarSemantico(payload);
 
     if (respuesta.status === 'no_results' || !Array.isArray(respuesta.results) || respuesta.results.length === 0) {
       return { status: 'no_results', results: [] };
@@ -65,14 +65,14 @@ export class ServicioAsistenciaIA {
   async asistirIncidente(parametroIncidenteId, cuerpo) {
     const incidenteId = Number(parametroIncidenteId);
     if (!Number.isInteger(incidenteId) || incidenteId <= 0) {
-      throw new ErrorSolicitudInvalida('El identificador del incidente debe ser un entero positivo');
+      throw new ErrorSolicitudInvalidaN8n('El identificador del incidente debe ser un entero positivo');
     }
 
     const payload = validarSolicitudConsulta(cuerpo, this.#configuracion);
     const consulta = await history.registerConsulta(incidenteId, payload.query);
 
     try {
-      const respuestaN8n = await this.#clienteN8n.solicitarAsistenciaRag(payload);
+      const respuestaN8n = await this.#clienteN8n.consultarAsistenteRag(payload);
 
       if (respuestaN8n.status === 'no_results' || !Array.isArray(respuestaN8n.sources) || respuestaN8n.sources.length === 0) {
         await history.completeConsulta(consulta.id, { respuesta: null, fuentes: [] });
@@ -150,7 +150,7 @@ export class ServicioAsistenciaIA {
 }
 
 export const servicioAsistenciaIA = new ServicioAsistenciaIA({
-  clienteN8n: new ClienteN8n(configuracionIA),
+  clienteN8n: crearClienteN8n(configuracionIA),
   baseDatos: db,
   configuracion: configuracionIA,
 });
