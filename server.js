@@ -1,14 +1,12 @@
-import 'dotenv/config';
-import app from './src/app.js'
+import app from './src/app.js';
 import db from './src/config/db.js';
+import { env } from './src/config/env.js';
 
-const port = Number(process.env.PORT || process.env.APP_PORT || 3000);
 try {
   await db.query('SELECT 1');
-  app.listen(port, () => console.log(`SAI_TI API disponible en http://localhost:${port}`));
+  app.listen(env.port, () => console.log(`SIA_TI API disponible en http://localhost:${env.port}/api`));
 } catch (error) {
   console.error('No fue posible conectar con MySQL:', error.message);
   await db.end();
   process.exit(1);
 }
-
