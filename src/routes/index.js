@@ -12,8 +12,10 @@ router.get('/version', (req, res) => {
 });
 
 router.use('/incidents/:id/assists', incidentAssistsRouter);
+router.use('/incidents/:id/assist', incidentAssistsRouter);
 router.use('/incidents', incidentsRoutes);
 router.use('/assists', assistsRouter);
+router.use('/search', semanticSearchRouter);
 router.use('/analytics', analyticsRoutes);
 
 router.post('/knowledge/reindex', async (req, res, next) => {
