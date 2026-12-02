@@ -1,5 +1,11 @@
 # SIA TI — Backend
 
+## SCRUM
+
+https://app.clickup.com/9014755542/v/s/901410012017
+
+## REPOSITORIOS
+
 SIA-TI-FRONT-END: https://github.com/WilKtu/sia-ti-frontend
 
 SIA-TI-AI: https://github.com/lemical07/sia-ti-ia-n8n-db.git
