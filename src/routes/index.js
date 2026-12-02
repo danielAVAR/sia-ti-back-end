@@ -2,8 +2,10 @@ import { Router } from 'express';
 import { apiVersion } from '../utils/version.js';
 import incidentsRoutes from './incidents.routes.js';
 import analyticsRoutes from './analytics.routes.js';
-import { incidentAssistsRouter, assistsRouter } from './assist.routes.js';
+import { incidentAssistsRouter, assistsRouter, semanticSearchRouter } from './assist.routes.js';
 import { servicioIndexacionArticulos } from '../services/articleIndexing.service.js';
+import { validate } from '../middlewares/validate.middleware.js';
+import { indexArticleDto } from '../dtos/assist.dto.js';
 
 const router = Router();
 
@@ -30,9 +32,10 @@ router.post('/knowledge/reindex', async (req, res, next) => {
   }
 });
 
-router.post('/knowledge/:id/index', async (req, res, next) => {
+router.post('/knowledge/:id/index', validate(indexArticleDto), async (req, res, next) => {
   try {
-    const resultado = await servicioIndexacionArticulos.indexarPorId(req.params.id, req.body || {});
+    const { id, ...sobreescritura } = req.dto;
+    const resultado = await servicioIndexacionArticulos.indexarPorId(id, sobreescritura);
     res.status(200).json({ data: resultado });
   } catch (error) {
     next(error);

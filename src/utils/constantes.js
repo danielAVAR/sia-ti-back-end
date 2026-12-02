@@ -43,3 +43,17 @@ export const LIMITES_TEXTO = Object.freeze({
   PREGUNTA_MIN: 1,
   MENSAJE_ERROR: 500,
 });
+
+// Limites de las consultas a la IA (RF04, RF05). Unica fuente de verdad:
+// los usan tanto los DTO como aiAssist.service.js.
+export const LIMITES_IA = Object.freeze({
+  TOP_K_MINIMO: 3,
+  TOP_K_MAXIMO: 5,
+  UMBRAL_MINIMO: 0,
+  UMBRAL_MAXIMO: 1,
+  QUERY_MAX: 2000,
+});
+
+// Estados del contrato del webhook de indexacion (no son los ENUM de la tabla,
+// que son BORRADOR / PUBLICADO / ARCHIVADO).
+export const ESTADOS_WEBHOOK_ARTICULO = Object.freeze(['active', 'inactive']);

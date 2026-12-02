@@ -3,9 +3,9 @@ import { configuracionIA } from '../config/ai.config.js';
 import { ClienteN8n } from '../integrations/n8n.client.js';
 import * as history from './history.service.js';
 import { ErrorSolicitudInvalida } from '../utils/ai.errors.js';
+import { LIMITES_IA } from '../utils/constantes.js';
 
-const TOP_K_MINIMO = 3;
-const TOP_K_MAXIMO = 5;
+const { TOP_K_MINIMO, TOP_K_MAXIMO } = LIMITES_IA;
 const MENSAJE_SIN_INFORMACION = 'No se encontro informacion suficiente en la base de conocimiento.';
 
 function validarSolicitudConsulta(cuerpo, configuracion) {
