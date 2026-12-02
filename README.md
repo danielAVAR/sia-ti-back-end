@@ -1,5 +1,13 @@
 # SIA TI — Backend
 
+SIA-TI-FRONT-END: https://github.com/WilKtu/sia-ti-frontend
+
+SIA-TI-AI: https://github.com/lemical07/sia-ti-ia-n8n-db.git
+
+
+
+
+
 ![alt text](image.png)
 
 ### Sistema inteligente de análisis de incidentes tecnológicos y asistencia mediante IA
