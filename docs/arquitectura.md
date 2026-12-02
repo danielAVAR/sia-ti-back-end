@@ -88,7 +88,7 @@ Hay tres familias de errores y el middleware las unifica:
 | Familia | Definida en | Cómo llega al cliente |
 |---|---|---|
 | Aplicación | `utils/errors.js` (`AppError` y derivados) | Usa su propio `status` y `code` |
-| IA / n8n | `utils/ai.errors.js` (`ErrorBaseIA` y derivados) | Igual, vía `statusCode` |
+| IA / n8n | `integrations/n8n.errors.js` (`ErrorIntegracionN8n` y derivados, también sobre `AppError`) | Igual |
 | MySQL | errores de `mysql2` | Se traducen por `error.code` (ver tabla en [api.md](api.md#errores)) |
 
 Dos detalles del comportamiento:

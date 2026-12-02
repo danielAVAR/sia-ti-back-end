@@ -339,7 +339,7 @@ Empujan artículos de la base de conocimiento a n8n para que calcule sus embeddi
 
 ### `POST /knowledge/:id/index`
 
-Indexa un artículo. El cuerpo es opcional: son sobreescrituras que se aplican sobre la fila antes de mandarla al webhook, útiles para reindexar sin tocar la base.
+Indexa un artículo. El cuerpo es opcional: son sobreescrituras que se aplican sobre los datos del artículo antes de mandarlo al webhook, útiles para reindexar sin tocar la base. Lo que no mandes se toma de la fila de MySQL.
 
 | Campo | Tipo | Reglas |
 |---|---|---|
@@ -402,9 +402,11 @@ Traducidos desde los códigos de `mysql2`, para que un dato malo no se reporte c
 
 | Código HTTP | `code` | Significado |
 |---|---|---|
-| 400 | `INVALID_REQUEST` | n8n rechazó la solicitud |
+| 400 | `INVALID_REQUEST` | n8n rechazó la solicitud, o no se cumplió una precondición antes de llamarlo |
 | 404 | `ARTICLE_NOT_FOUND` | El artículo a indexar no existe |
-| 502 | `N8N_UNAVAILABLE` | No se pudo conectar con n8n |
-| 502 | `EMBEDDING_FAILED` / `GENERATION_FAILED` | Falló el embedding o la generación en Gemini |
+| 502 | `EMBEDDING_FAILED` | Falló el embedding en Gemini |
+| 502 | `GENERATION_FAILED` | Falló la generación de la respuesta en Gemini |
+| 502 | `INVALID_N8N_RESPONSE` | n8n respondió algo que no cumple el contrato |
 | 503 | `VECTOR_DB_UNAVAILABLE` | Qdrant no está disponible |
-| 504 | `N8N_TIMEOUT` | n8n pasó de `N8N_TIMEOUT_MS` |
+| 502 | `N8N_UNAVAILABLE` | No se pudo conectar con n8n (apagado, URL mal, red caída) |
+| 504 | `N8N_TIMEOUT` | n8n recibió la petición pero pasó de `N8N_TIMEOUT_MS` |

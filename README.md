@@ -80,7 +80,7 @@ SIA_TI API disponible en http://localhost:3000/api
 | `npm run dev` | Arranca con nodemon (recarga al guardar) |
 | `npm start` | Arranca sin recarga |
 | `npm run seed:generate` | Regenera `sql/seed/04_incidentes.sql` (ver [sql/seed/README.md](sql/seed/README.md)) |
-| `node --test tests/` | Pruebas nativas de Node (integración con n8n). ⚠️ Hoy fallan 5: apuntan a una versión anterior del cliente, ver [docs/integracion-n8n.md](docs/integracion-n8n.md#pruebas) |
+| `node --test tests/` | Pruebas nativas de Node de la integración con n8n (9 pruebas, sin red ni MySQL) |
 
 ## Variables de entorno
 
@@ -97,7 +97,7 @@ El proceso **no arranca** si falta alguna.
 | `N8N_WEBHOOK_URL` | `ai.config.js` | URL base de los webhooks; se le quitan las `/` finales |
 | `N8N_WEBHOOK_SECRET` | `ai.config.js` | Se envía como cabecera `X-Webhook-Secret` |
 
-> `ai.config.js` valida al importarse y las rutas importan los servicios de IA, así que **las dos variables de n8n se exigen incluso para usar solo los endpoints de incidentes**. Si no tienes n8n a mano, pon valores de relleno (`N8N_WEBHOOK_URL=http://localhost:5678/webhook`) y los endpoints de IA fallarán con 502 mientras el resto funciona normalmente.
+> `ai.config.js` valida al importarse y las rutas importan los servicios de IA, así que **las dos variables de n8n se exigen incluso para usar solo los endpoints de incidentes**. Si no tienes n8n a mano, pon valores de relleno (`N8N_WEBHOOK_URL=http://localhost:5678/webhook`) y los endpoints de IA fallarán con `502 N8N_UNAVAILABLE` mientras el resto funciona normalmente.
 
 ### Opcionales
 

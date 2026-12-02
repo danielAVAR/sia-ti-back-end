@@ -10,9 +10,20 @@ Frontend ──► Backend ──► n8n ──┬──► Gemini  (embeddings 
 
 El frontend **nunca** habla con n8n, Gemini o Qdrant directamente: solo con este backend. Por eso el CORS está cerrado al frontend y el secreto del webhook no sale del servidor.
 
-## Configuración
+## Módulos
 
-Todo pasa por `src/config/ai.config.js`, que valida al importarse y **congela** el resultado.
+| Archivo | Responsabilidad |
+|---|---|
+| `src/config/ai.config.js` | Lee y valida las variables de entorno; expone `configuracionIA` congelado |
+| `src/integrations/n8n.client.js` | `ClienteN8n` + la fábrica `crearClienteN8n(config)` |
+| `src/integrations/n8n.mapper.js` | `mapearArticuloAContrato()`: fila de MySQL → cuerpo del webhook |
+| `src/integrations/n8n.errors.js` | Jerarquía de errores de la integración, sobre `AppError` |
+| `src/services/aiAssist.service.js` | Búsqueda semántica y asistencia RAG |
+| `src/services/articleIndexing.service.js` | Indexación y reindexación de artículos |
+
+Los errores de la integración viven **solo** en `n8n.errors.js`. El antiguo `src/utils/ai.errors.js` se borró al quedarse sin usar.
+
+## Configuración
 
 | Variable | Obligatoria | Por defecto | Rango |
 |---|---|---|---|
@@ -22,19 +33,21 @@ Todo pasa por `src/config/ai.config.js`, que valida al importarse y **congela** 
 | `SIMILARITY_THRESHOLD` | no | `0.75` | 0 – 1 |
 | `TOP_K` | no | `5` | 3 – 5 |
 
-> Como la validación ocurre al importar el módulo, y las rutas importan los servicios de IA, **el proceso no arranca sin las dos variables obligatorias**, aunque solo quieras usar los endpoints de incidentes. Ver la nota en el [README](../README.md#obligatorias).
+> `ai.config.js` valida al importarse, y las rutas importan los servicios de IA, así que **el proceso no arranca sin las dos variables obligatorias**, aunque solo quieras usar los endpoints de incidentes. Ver la nota en el [README](../README.md#obligatorias).
 
 `SIMILARITY_THRESHOLD` está en `0.75` de forma provisional, pendiente de calibrar con un set de evaluación.
 
+El cliente recibe `{ urlBase, secreto, tiempoEsperaMs, fetchImpl }`. `fetchImpl` por defecto es el `fetch` global y existe para que las pruebas lo sustituyan sin tocar la red.
+
 ## Los tres webhooks
 
-El cliente (`src/integrations/n8n.client.js`) construye la URL como `N8N_WEBHOOK_URL` + la ruta del flujo:
+La URL se forma con `N8N_WEBHOOK_URL` + la ruta del flujo:
 
 | Método del cliente | Ruta | Para qué |
 |---|---|---|
-| `indexarArticulo()` | `POST /index-article` | Calcular el embedding de un artículo y guardarlo en Qdrant |
-| `buscarSemanticamente()` | `POST /semantic-search` | Buscar artículos parecidos a una consulta |
-| `solicitarAsistenciaRag()` | `POST /rag-assist` | Buscar y además generar una respuesta con esas fuentes |
+| `indexarArticulo(articulo)` | `POST /index-article` | Calcular el embedding de un artículo y guardarlo en Qdrant |
+| `buscarSemantico({ query, topK, threshold })` | `POST /semantic-search` | Buscar artículos parecidos a una consulta |
+| `consultarAsistenteRag({ query, topK, threshold })` | `POST /rag-assist` | Buscar y además generar una respuesta con esas fuentes |
 
 Todas las llamadas llevan:
 
@@ -45,15 +58,31 @@ X-Webhook-Secret: <N8N_WEBHOOK_SECRET>
 
 Los flujos de n8n deben **rechazar toda petición que no traiga el secreto correcto**: el webhook es público y el secreto es lo único que lo protege.
 
-El tiempo de espera se aplica con `AbortController`. Al vencer, el backend responde `504 N8N_TIMEOUT`.
+## Validación en los dos extremos
+
+El cliente no se fía ni de lo que le mandan ni de lo que le responden.
+
+**Antes de llamar** (si falla, no se hace la petición):
+
+| Método | Exige |
+|---|---|
+| `indexarArticulo` | Un objeto con `status` igual a `active` o `inactive` |
+| `buscarSemantico` · `consultarAsistenteRag` | `query` no vacía; `topK` entero entre 3 y 5; `threshold` número entre 0 y 1 |
+
+**Al recibir**, la respuesta tiene que ser un objeto JSON con un `status` del conjunto esperado:
+
+| Método | `status` aceptados |
+|---|---|
+| `indexarArticulo` | `indexed` · `unchanged` · `removed` |
+| `buscarSemantico` · `consultarAsistenteRag` | `ok` · `no_results` |
+
+Cualquier otra cosa —un JSON que no sea objeto, un array, texto que no parsea, o un `status` fuera del contrato— se rechaza con `502 INVALID_N8N_RESPONSE`. Un `status: "error"` en el cuerpo se trata como error aunque el HTTP sea 200.
 
 ## Contratos
 
-El contrato con n8n está en **inglés**, a diferencia del resto del dominio. La traducción entre el español de MySQL y el inglés del webhook ocurre en un solo sitio: `mapearArticuloAWebhook()`.
+El contrato con n8n está en **inglés**, a diferencia del resto del dominio. La traducción ocurre en un solo sitio: `mapearArticuloAContrato()`.
 
 ### `POST /index-article`
-
-Petición:
 
 ```json
 {
@@ -71,19 +100,18 @@ Petición:
 
 Cómo se arma desde la fila de `articulo_conocimiento`:
 
-| Campo del webhook | Sale de | Si falta |
+| Campo del webhook | Sale de | Si falta o está vacío |
 |---|---|---|
-| `articleId` | `id` | Error: debe ser un entero positivo |
+| `articleId` | `id` | — |
 | `title` | `titulo` | Cadena vacía |
-| `category` | la categoría del artículo | `"General"` |
-| `problem` · `solution` | `problema` · `solucion` | Cadena vacía |
-| `symptoms` · `cause` | `sintomas` · `causa` | `"No especificado"` |
-| `status` | `estado === 'PUBLICADO'` → `active` | `inactive` |
-| `verified` | `estado === 'PUBLICADO'` | `false` |
+| `category` | `categoria_nombre` (del JOIN) o `categoria` | `"General"` |
+| `problem` · `symptoms` · `cause` · `solution` | `problema` · `sintomas` · `causa` · `solucion` | Cadena vacía |
+| `status` | `estado` ∈ {`PUBLICADO`, `ACTIVE`, `ACTIVO`} → `active` | `inactive` |
+| `verified` | `verificado` (acepta `true`, `1`, `"1"`, `"true"`) | `false` |
 
 Respuesta esperada: `{ "status": "indexed" | "unchanged" | "removed" }`. `POST /knowledge/reindex` usa esos tres valores para armar su resumen.
 
-Un artículo `inactive` es una **orden de retirarlo** del índice vectorial, no un error. Por eso `POST /knowledge/:id/index` con `{"status":"inactive"}` funciona incluso si el artículo ya se borró de MySQL.
+Un artículo `inactive` es una **orden de retirarlo** del índice vectorial, no un error. Por eso `POST /knowledge/:id/index` con `{"status":"inactive"}` funciona incluso si el artículo ya se borró de MySQL: en ese caso se envía un cuerpo de relleno con `status: "inactive"`.
 
 ### `POST /semantic-search`
 
@@ -121,10 +149,11 @@ Misma petición que la búsqueda. Respuesta esperada:
 
 Esto es lo que más conviene entender de la integración: **el backend no se cree las fuentes que devuelve n8n**.
 
-Qdrant puede tener embeddings de artículos que después se borraron, se archivaron o se pasaron a borrador. Así que antes de responder, toda fuente se comprueba contra MySQL y se descarta si:
+Qdrant puede tener embeddings de artículos que después se borraron, se archivaron o se pasaron a borrador. Así que antes de responder, toda fuente se busca en MySQL y se descarta si:
 
-- el artículo ya no existe, o
-- no está activo **y** verificado (en la práctica: no está `PUBLICADO`).
+- el artículo ya no existe,
+- su `estado` no se traduce a `active` (en la práctica: no está `PUBLICADO`), o
+- la tabla tiene columna `verificado` y el artículo no está verificado.
 
 Consecuencias:
 
@@ -156,19 +185,21 @@ El cierre de la consulta se hace con la fila bloqueada dentro de una transacció
 
 ## Errores
 
-`n8n.client.js` traduce lo que devuelve n8n a los errores de `src/utils/ai.errors.js`, y `errorHandler` los convierte en el JSON uniforme de la API.
+Las clases de `n8n.errors.js` extienden `AppError`, así que `errorHandler` las convierte en el JSON uniforme de la API sin tratamiento especial.
 
-| Lo que ocurre | Error interno | HTTP | `code` |
+| Lo que ocurre | Clase | HTTP | `code` |
 |---|---|---|---|
-| n8n responde 400, o `code: INVALID_REQUEST` | `ErrorSolicitudInvalida` | 400 | `INVALID_REQUEST` |
-| Se agota `N8N_TIMEOUT_MS` | `ErrorTiempoAgotadoN8n` | 504 | `N8N_TIMEOUT` |
-| No se puede conectar con n8n | `ErrorBaseIA` | 502 | `N8N_UNAVAILABLE` |
-| n8n responde 502, o `EMBEDDING_FAILED` / `GENERATION_FAILED` | `ErrorServicioEmbeddings` | 502 | el que venga |
-| n8n responde 503, o `VECTOR_DB_UNAVAILABLE` | `ErrorBaseVectorial` | 503 | `VECTOR_DB_UNAVAILABLE` |
-| `N8N_WEBHOOK_URL` sin configurar | `ErrorBaseIA` | 500 | `INTERNAL_ERROR` |
-| Cualquier otra respuesta de error | `ErrorBaseIA` | el que venga | el que venga |
+| Precondición inválida, o n8n responde 400 / `INVALID_REQUEST` | `ErrorSolicitudInvalidaN8n` | 400 | `INVALID_REQUEST` |
+| Se agotó `N8N_TIMEOUT_MS` (lo abortamos nosotros) | `ErrorTiempoAgotadoN8n` | 504 | `N8N_TIMEOUT` |
+| n8n no está accesible: conexión rechazada, DNS, red caída | `ErrorConexionN8n` | 502 | `N8N_UNAVAILABLE` |
+| n8n responde `EMBEDDING_FAILED`, o un 502 sin código | `ErrorServicioEmbeddings` | 502 | `EMBEDDING_FAILED` |
+| n8n responde `GENERATION_FAILED` | `ErrorGeneracionRespuesta` | 502 | `GENERATION_FAILED` |
+| n8n responde 503 o `VECTOR_DB_UNAVAILABLE` | `ErrorBaseVectorial` | 503 | `VECTOR_DB_UNAVAILABLE` |
+| La respuesta no es un objeto JSON, o su `status` no está en el contrato | `ErrorRespuestaInvalidaN8n` | 502 | `INVALID_N8N_RESPONSE` |
+| El artículo a indexar no existe | `ErrorIntegracionN8n` | 404 | `ARTICLE_NOT_FOUND` |
+| Cualquier otra respuesta de error | `ErrorIntegracionN8n` | el que venga | el que venga, o `INTERNAL_ERROR` |
 
-Un cuerpo de error que no sea JSON válido no rompe nada: `#leerJsonSeguro()` devuelve `{}` y se usa el código HTTP para decidir.
+La diferencia entre las dos primeras filas importa al depurar: `504` significa que n8n **recibió** la petición y tardó demasiado, mientras que `502 N8N_UNAVAILABLE` significa que no se pudo ni abrir la conexión (n8n apagado, URL mal, red caída). El cliente solo reporta timeout si fue él quien abortó la petición.
 
 ## Pruebas
 
@@ -176,32 +207,10 @@ Un cuerpo de error que no sea JSON válido no rompe nada: `#leerJsonSeguro()` de
 node --test tests/
 ```
 
-`tests/n8n.integration.test.js` cubre la configuración, el cliente y el mapeo con el runner nativo de Node, simulando `fetch` para no necesitar un n8n real.
+`tests/n8n.integration.test.js` cubre la configuración, los tres métodos del cliente, el mapeo de errores, la diferencia entre timeout y fallo de conexión, el JSON malformado, el estado fuera de contrato, las precondiciones, el mapper y las sobreescrituras del servicio de indexación.
 
-> **Estado actual: las 5 pruebas del cliente fallan.** No es un fallo del código en producción, sino que las pruebas apuntan a una versión anterior de la integración. Hay que actualizarlas (ver [Código duplicado](#código-duplicado)):
->
-> | La prueba usa | El código real expone |
-> |---|---|
-> | `cliente.buscarSemantico()` | `cliente.buscarSemanticamente()` |
-> | `cliente.consultarAsistenteRag()` | `cliente.solicitarAsistenciaRag()` |
-> | `integrations/n8n.errors.js` | `utils/ai.errors.js` |
-> | `integrations/n8n.mapper.js` → `mapearArticuloAContrato()` | `articleIndexing.service.js` → `mapearArticuloAWebhook()` |
+Sustituye `fetchImpl` por una función simulada y usa una base de datos de mentira, así que **no necesita n8n ni MySQL**. Tampoco hace falta exportar variables: el propio archivo pone valores de relleno con `??=`.
 
-Para probar a mano sin n8n, pon valores de relleno en las variables obligatorias: los endpoints de IA fallarán con `502 N8N_UNAVAILABLE` y el resto de la API funcionará con normalidad.
+Estado actual: **9 pruebas, 9 pasan.**
 
-## Código duplicado
-
-En `dev` conviven **dos implementaciones** de esta integración. Conviene saberlo antes de tocar nada aquí:
-
-| Módulo | ¿Lo usa la API? |
-|---|---|
-| `src/utils/ai.errors.js` | **Sí.** Lo importan el cliente y los dos servicios de IA |
-| `src/services/articleIndexing.service.js` → `mapearArticuloAWebhook()` | **Sí.** Es el mapeo que corre en producción |
-| `src/integrations/n8n.errors.js` | **No.** Ningún módulo de `src/` lo importa |
-| `src/integrations/n8n.mapper.js` | **No.** Ningún módulo de `src/` lo importa |
-
-Los dos últimos solo los importa el archivo de pruebas, y es la razón por la que fallan. Este documento describe **la ruta que corre de verdad**.
-
-La diferencia de fondo entre las dos jerarquías de error: `ErrorIntegracionN8n` (en `n8n.errors.js`) extiende `AppError`, mientras que `ErrorBaseIA` (en `ai.errors.js`) extiende `Error` directamente y expone `statusCode`. `errorHandler` sabe tratar las dos, así que ambas producen la misma respuesta JSON.
-
-Queda pendiente decidir cuál se queda y borrar la otra, actualizando las pruebas a la que sobreviva.
+Para probar la API a mano sin n8n, pon valores de relleno en las variables obligatorias: los endpoints de IA fallarán con `502 N8N_UNAVAILABLE` y el resto de la API funcionará con normalidad.

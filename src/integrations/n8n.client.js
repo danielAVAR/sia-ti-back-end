@@ -1,6 +1,7 @@
 import configuracionIA from '../config/ai.config.js';
 import {
   ErrorBaseVectorial,
+  ErrorConexionN8n,
   ErrorGeneracionRespuesta,
   ErrorIntegracionN8n,
   ErrorRespuestaInvalidaN8n,
@@ -80,8 +81,13 @@ export class ClienteN8n {
         body: JSON.stringify(cuerpo),
         signal: controlador.signal,
       });
-    } catch {
-      throw new ErrorTiempoAgotadoN8n();
+    } catch (error) {
+      // Solo es timeout si lo abortamos nosotros al vencer el temporizador.
+      // Conexion rechazada, DNS o red caida son otra cosa: N8N_UNAVAILABLE.
+      if (controlador.signal.aborted || error?.name === 'AbortError' || error?.name === 'TimeoutError') {
+        throw new ErrorTiempoAgotadoN8n();
+      }
+      throw new ErrorConexionN8n();
     } finally {
       clearTimeout(temporizador);
     }

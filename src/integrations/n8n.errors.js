@@ -34,8 +34,16 @@ export class ErrorBaseVectorial extends ErrorIntegracionN8n {
 }
 
 export class ErrorTiempoAgotadoN8n extends ErrorIntegracionN8n {
-  constructor(mensaje = 'El servicio n8n excedio el tiempo de espera o no respondio', details) {
+  constructor(mensaje = 'El servicio n8n excedio el tiempo de espera', details) {
     super(mensaje, { status: 504, code: 'N8N_TIMEOUT', details });
+  }
+}
+
+// n8n no esta accesible: conexion rechazada, DNS, red caida. Se distingue del
+// timeout porque la causa y la accion correctiva son distintas.
+export class ErrorConexionN8n extends ErrorIntegracionN8n {
+  constructor(mensaje = 'No fue posible conectar con el servicio n8n', details) {
+    super(mensaje, { status: 502, code: 'N8N_UNAVAILABLE', details });
   }
 }
 
