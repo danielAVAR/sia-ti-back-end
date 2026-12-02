@@ -6,6 +6,7 @@ import { incidentAssistsRouter, assistsRouter, semanticSearchRouter } from './as
 import { servicioIndexacionArticulos } from '../services/articleIndexing.service.js';
 import { validate } from '../middlewares/validate.middleware.js';
 import { indexArticleDto } from '../dtos/assist.dto.js';
+import catalogsRoutes from './catalogs.routes.js';
 
 const router = Router();
 
@@ -13,6 +14,7 @@ router.get('/version', (req, res) => {
   res.json({ version: apiVersion });
 });
 
+router.use('/', catalogsRoutes);
 router.use('/incidents/:id/assists', incidentAssistsRouter);
 router.use('/incidents/:id/assist', incidentAssistsRouter);
 router.use('/incidents', incidentsRoutes);
