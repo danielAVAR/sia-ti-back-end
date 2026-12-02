@@ -1,36 +1,11 @@
-export class ControladorAsistencia {
-  #servicioRag;
-  #servicioBusqueda;
+// Controladores del historial de consultas IA (RF08)
+import * as history from '../services/history.service.js';
 
-  constructor({ servicioRag, servicioBusqueda }) {
-    this.#servicioRag = servicioRag;
-    this.#servicioBusqueda = servicioBusqueda;
-  }
+export async function listByIncident(req, res) {
+  const result = await history.getAssistHistory(req.dto.id, { estado: req.dto.estado });
+  res.json({ data: result.consultas, incidente_id: result.incidente_id, total: result.total });
+}
 
-  asistirIncidente = async (req, res, next) => {
-    try {
-      const resultado = await this.#servicioRag.asistirIncidente(req.params.id, req.body);
-      res.status(200).json(resultado);
-    } catch (error) {
-      next(error);
-    }
-  };
-
-  obtenerHistorial = async (req, res, next) => {
-    try {
-      const historial = await this.#servicioRag.obtenerHistorial(req.params.id);
-      res.status(200).json({ status: 'ok', results: historial });
-    } catch (error) {
-      next(error);
-    }
-  };
-
-  buscarSemanticamente = async (req, res, next) => {
-    try {
-      const resultado = await this.#servicioBusqueda.buscar(req.body);
-      res.status(200).json(resultado);
-    } catch (error) {
-      next(error);
-    }
-  };
+export async function detail(req, res) {
+  res.json({ data: await history.getConsulta(req.dto.id) });
 }

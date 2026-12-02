@@ -28,16 +28,20 @@ CREATE TABLE IF NOT EXISTS incidente (
     estado              ENUM('ABIERTO','EN_PROGRESO','RESUELTO','CERRADO') NOT NULL DEFAULT 'ABIERTO',
     fecha_creacion      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fecha_actualizacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    fecha_cierre        DATETIME NULL,
+    -- Se llena cuando el incidente pasa a RESUELTO (o CERRADO sin haberse resuelto)
+    fecha_resolucion    DATETIME NULL,
     usuario_id          INT UNSIGNED NOT NULL,
     CONSTRAINT fk_incidente_categoria FOREIGN KEY (categoria_id)
         REFERENCES categoria(id) ON UPDATE CASCADE ON DELETE RESTRICT,
     CONSTRAINT fk_incidente_usuario FOREIGN KEY (usuario_id)
         REFERENCES usuario(id) ON UPDATE CASCADE ON DELETE RESTRICT,
-    CONSTRAINT chk_incidente_cierre CHECK (fecha_cierre IS NULL OR fecha_cierre >= fecha_creacion),
+    CONSTRAINT chk_incidente_resolucion CHECK (fecha_resolucion IS NULL OR fecha_resolucion >= fecha_creacion),
+    CONSTRAINT chk_incidente_titulo CHECK (CHAR_LENGTH(TRIM(titulo)) > 0),
+    CONSTRAINT chk_incidente_descripcion CHECK (CHAR_LENGTH(TRIM(descripcion)) > 0),
     INDEX idx_incidente_categoria (categoria_id),
     INDEX idx_incidente_usuario (usuario_id),
     INDEX idx_incidente_estado_prioridad (estado, prioridad),
+    INDEX idx_incidente_prioridad (prioridad),
     INDEX idx_incidente_fecha_creacion (fecha_creacion)
 ) ENGINE=InnoDB;
 
@@ -59,10 +63,14 @@ CREATE TABLE IF NOT EXISTS consulta_ia (
     incidente_id  INT UNSIGNED NOT NULL,
     pregunta      TEXT NOT NULL,
     fecha         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    estado        ENUM('PENDIENTE','PROCESANDO','RESPONDIDA','ERROR') NOT NULL DEFAULT 'PENDIENTE',
+    -- Estados RF08: Pendiente / Respondida / Sin resultados / Error
+    estado        ENUM('PENDIENTE','RESPONDIDA','SIN_RESULTADOS','ERROR') NOT NULL DEFAULT 'PENDIENTE',
+    mensaje_error VARCHAR(500) NULL,
+    fecha_actualizacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_consulta_pregunta CHECK (CHAR_LENGTH(TRIM(pregunta)) > 0),
     CONSTRAINT fk_consulta_incidente FOREIGN KEY (incidente_id)
         REFERENCES incidente(id) ON UPDATE CASCADE ON DELETE CASCADE,
-    INDEX idx_consulta_incidente (incidente_id),
+    INDEX idx_consulta_incidente_fecha (incidente_id, fecha),
     INDEX idx_consulta_estado (estado)
 ) ENGINE=InnoDB;
 
