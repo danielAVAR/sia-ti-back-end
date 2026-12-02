@@ -1,5 +1,7 @@
 # SIA TI — Backend
 
+![alt text](image.png)
+
 ### Sistema inteligente de análisis de incidentes tecnológicos y asistencia mediante IA
 
 API REST que registra incidentes de soporte técnico, calcula indicadores sobre ellos y responde consultas con IA buscando en una base de conocimiento (RAG), delegando los embeddings y la generación a flujos de **n8n**.
