@@ -1,144 +1,100 @@
-import configuracionIA from '../config/ai.config.js';
 import {
+  ErrorBaseIA,
   ErrorBaseVectorial,
-  ErrorGeneracionRespuesta,
-  ErrorIntegracionN8n,
-  ErrorRespuestaInvalidaN8n,
   ErrorServicioEmbeddings,
-  ErrorSolicitudInvalidaN8n,
+  ErrorSolicitudInvalida,
   ErrorTiempoAgotadoN8n,
-} from './n8n.errors.js';
-
-const ESTADOS_ARTICULO_VALIDOS = new Set(['active', 'inactive']);
-const ESTADOS_RESPUESTA_INDEXACION = new Set(['indexed', 'unchanged', 'removed']);
-const ESTADOS_RESPUESTA_CONSULTA = new Set(['ok', 'no_results']);
-const TOP_K_MINIMO = 3;
-const TOP_K_MAXIMO = 5;
+} from '../utils/ai.errors.js';
 
 export class ClienteN8n {
   #urlBase;
-  #secreto;
+  #secretoWebhook;
   #tiempoEsperaMs;
-  #fetchImpl;
 
-  constructor({ urlBase, secreto, tiempoEsperaMs, fetchImpl = fetch }) {
-    this.#urlBase = String(urlBase || '').trim().replace(/\/+$/, '');
-    this.#secreto = secreto || '';
-    this.#tiempoEsperaMs = Number(tiempoEsperaMs);
-    this.#fetchImpl = fetchImpl;
+  constructor({ n8nWebhookUrl, n8nWebhookSecret, n8nTimeoutMs }) {
+    this.#urlBase = n8nWebhookUrl;
+    this.#secretoWebhook = n8nWebhookSecret;
+    this.#tiempoEsperaMs = n8nTimeoutMs;
   }
 
   async indexarArticulo(articulo) {
-    this.#validarPrecondicionesArticulo(articulo);
-    return this.#enviar('/index-article', articulo, ESTADOS_RESPUESTA_INDEXACION);
+    return this.#enviarPeticion('/index-article', articulo);
   }
 
-  async buscarSemantico({ query, topK, threshold }) {
-    const cuerpo = this.#validarPrecondicionesConsulta({ query, topK, threshold });
-    return this.#enviar('/semantic-search', cuerpo, ESTADOS_RESPUESTA_CONSULTA);
+  async buscarSemanticamente(payload) {
+    return this.#enviarPeticion('/semantic-search', payload);
   }
 
-  async consultarAsistenteRag({ query, topK, threshold }) {
-    const cuerpo = this.#validarPrecondicionesConsulta({ query, topK, threshold });
-    return this.#enviar('/rag-assist', cuerpo, ESTADOS_RESPUESTA_CONSULTA);
+  async solicitarAsistenciaRag(payload) {
+    return this.#enviarPeticion('/rag-assist', payload);
   }
 
-  #validarPrecondicionesArticulo(articulo) {
-    if (!articulo || typeof articulo !== 'object') {
-      throw new ErrorSolicitudInvalidaN8n('El cuerpo del articulo es obligatorio');
+  async #enviarPeticion(ruta, cuerpo) {
+    if (!this.#urlBase) {
+      throw new ErrorBaseIA('N8N_WEBHOOK_URL no esta configurada', {
+        statusCode: 500,
+        code: 'INTERNAL_ERROR',
+      });
     }
-    if (!ESTADOS_ARTICULO_VALIDOS.has(articulo.status)) {
-      throw new ErrorSolicitudInvalidaN8n('El campo status del articulo debe ser "active" o "inactive"');
-    }
-  }
 
-  #validarPrecondicionesConsulta({ query, topK, threshold }) {
-    if (typeof query !== 'string' || query.trim().length === 0) {
-      throw new ErrorSolicitudInvalidaN8n('El campo query no puede estar vacio ni contener solo espacios');
-    }
-    if (!Number.isInteger(topK) || topK < TOP_K_MINIMO || topK > TOP_K_MAXIMO) {
-      throw new ErrorSolicitudInvalidaN8n(`El campo topK debe ser un entero entre ${TOP_K_MINIMO} y ${TOP_K_MAXIMO}`);
-    }
-    if (typeof threshold !== 'number' || !Number.isFinite(threshold) || threshold < 0 || threshold > 1) {
-      throw new ErrorSolicitudInvalidaN8n('El campo threshold debe ser un numero entre 0 y 1');
-    }
-    return { query: query.trim(), topK, threshold };
-  }
-
-  async #enviar(ruta, cuerpo, estadosValidos) {
     const controlador = new AbortController();
     const temporizador = setTimeout(() => controlador.abort(), this.#tiempoEsperaMs);
 
-    let respuesta;
     try {
-      respuesta = await this.#fetchImpl(`${this.#urlBase}${ruta}`, {
+      const respuesta = await fetch(`${this.#urlBase}${ruta}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Webhook-Secret': this.#secreto,
+          'X-Webhook-Secret': this.#secretoWebhook,
         },
         body: JSON.stringify(cuerpo),
         signal: controlador.signal,
       });
-    } catch {
-      throw new ErrorTiempoAgotadoN8n();
+
+      const datos = await this.#leerJsonSeguro(respuesta);
+
+      if (!respuesta.ok) {
+        this.#lanzarErrorDesdeRespuesta(respuesta.status, datos);
+      }
+
+      return datos;
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        throw new ErrorTiempoAgotadoN8n();
+      }
+      if (error instanceof ErrorBaseIA) {
+        throw error;
+      }
+      throw new ErrorBaseIA('Error de conexion con el servicio n8n', {
+        statusCode: 502,
+        code: 'N8N_UNAVAILABLE',
+      });
     } finally {
       clearTimeout(temporizador);
     }
-
-    const datos = await this.#leerJson(respuesta);
-
-    if (!respuesta.ok || datos.status === 'error') {
-      throw this.#mapearErrorHttp(respuesta.status, datos);
-    }
-
-    if (!estadosValidos.has(datos.status)) {
-      throw new ErrorRespuestaInvalidaN8n(`Estado inesperado recibido desde n8n: "${String(datos.status)}"`);
-    }
-
-    return datos;
   }
 
-  async #leerJson(respuesta) {
+  async #leerJsonSeguro(respuesta) {
     try {
-      const datos = await respuesta.json();
-      if (!datos || typeof datos !== 'object' || Array.isArray(datos)) {
-        throw new Error('JSON no es un objeto');
-      }
-      return datos;
+      return await respuesta.json();
     } catch {
-      throw new ErrorRespuestaInvalidaN8n('La respuesta de n8n no es un JSON valido');
+      return {};
     }
   }
 
-  #mapearErrorHttp(status, datos) {
-    const mensaje = typeof datos?.message === 'string' && datos.message.trim()
-      ? datos.message.trim()
-      : 'Error en la comunicacion con n8n';
+  #lanzarErrorDesdeRespuesta(status, datos) {
+    const mensaje = datos?.message || 'Error inesperado desde n8n';
     const codigo = datos?.code;
 
     if (status === 400 || codigo === 'INVALID_REQUEST') {
-      return new ErrorSolicitudInvalidaN8n(mensaje);
-    }
-    if (codigo === 'EMBEDDING_FAILED') {
-      return new ErrorServicioEmbeddings(mensaje);
-    }
-    if (codigo === 'GENERATION_FAILED') {
-      return new ErrorGeneracionRespuesta(mensaje);
+      throw new ErrorSolicitudInvalida(mensaje);
     }
     if (status === 503 || codigo === 'VECTOR_DB_UNAVAILABLE') {
-      return new ErrorBaseVectorial(mensaje);
+      throw new ErrorBaseVectorial(mensaje);
     }
-    if (status === 502) {
-      return new ErrorServicioEmbeddings(mensaje);
+    if (status === 502 || codigo === 'EMBEDDING_FAILED' || codigo === 'GENERATION_FAILED') {
+      throw new ErrorServicioEmbeddings(mensaje, codigo || 'EMBEDDING_FAILED');
     }
-    return new ErrorIntegracionN8n(mensaje, {
-      status: status >= 400 ? status : 500,
-      code: codigo || 'INTERNAL_ERROR',
-    });
+    throw new ErrorBaseIA(mensaje, { statusCode: status || 500, code: codigo || 'INTERNAL_ERROR' });
   }
-}
-
-export function crearClienteN8n(config = configuracionIA) {
-  return new ClienteN8n(config);
 }
