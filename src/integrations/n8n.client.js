@@ -12,7 +12,7 @@ export class ClienteN8n {
   #tiempoEsperaMs;
 
   constructor({ n8nWebhookUrl, n8nWebhookSecret, n8nTimeoutMs }) {
-    this.#urlBase = this.#normalizarUrlProduccion(n8nWebhookUrl);
+    this.#urlBase = n8nWebhookUrl;
     this.#secretoWebhook = n8nWebhookSecret;
     this.#tiempoEsperaMs = n8nTimeoutMs;
   }
@@ -29,27 +29,9 @@ export class ClienteN8n {
     return this.#enviarPeticion('/rag-assist', payload);
   }
 
-  #normalizarUrlProduccion(url) {
-    const limpia = (url || '').trim().replace(/\/+$/, '');
-    if (!limpia) return '';
-    if (limpia.includes('/webhook-test')) {
-      throw new ErrorBaseIA('N8N_WEBHOOK_URL no debe usar /webhook-test/, use /webhook/', {
-        statusCode: 500,
-        code: 'INVALID_WEBHOOK_CONFIG',
-      });
-    }
-    return limpia.endsWith('/webhook') ? limpia : `${limpia}/webhook`;
-  }
-
   async #enviarPeticion(ruta, cuerpo) {
     if (!this.#urlBase) {
       throw new ErrorBaseIA('N8N_WEBHOOK_URL no esta configurada', {
-        statusCode: 500,
-        code: 'INTERNAL_ERROR',
-      });
-    }
-    if (!this.#secretoWebhook) {
-      throw new ErrorBaseIA('N8N_WEBHOOK_SECRET no esta configurada', {
         statusCode: 500,
         code: 'INTERNAL_ERROR',
       });
