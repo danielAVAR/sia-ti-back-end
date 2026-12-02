@@ -52,7 +52,11 @@ export class ServicioIndexacionArticulos {
       });
     }
 
-    const payload = mapearArticuloAContrato({ ...articulo, ...sobreescritura });
+    // Las sobreescrituras llegan validadas por indexArticleDto y ya usan las
+    // claves del contrato (title, status, verified...), asi que se aplican
+    // SOBRE el objeto ya mapeado. Mezclarlas antes no funciona: el mapper lee
+    // las columnas en espanol (titulo, estado, verificado) y las ignoraria.
+    const payload = { ...mapearArticuloAContrato(articulo), ...sobreescritura };
     return this.#clienteN8n.indexarArticulo(payload);
   }
 

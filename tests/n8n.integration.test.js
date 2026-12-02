@@ -3,18 +3,25 @@ import assert from 'node:assert/strict';
 
 process.env.N8N_WEBHOOK_URL ??= 'http://localhost:5678/webhook/';
 process.env.N8N_WEBHOOK_SECRET ??= 'secreto-prueba-local';
+// articleIndexing.service.js importa el pool de MySQL, que exige DB_USER. El
+// pool es perezoso: no abre conexiones hasta la primera consulta, y estas
+// pruebas usan una base de datos simulada.
+process.env.DB_USER ??= 'root';
+process.env.JWT_SECRET ??= 'secreto-prueba-local';
 
 const { cargarConfiguracionIA } = await import('../src/config/ai.config.js');
 const { ClienteN8n } = await import('../src/integrations/n8n.client.js');
 const { mapearArticuloAContrato } = await import('../src/integrations/n8n.mapper.js');
 const {
   ErrorBaseVectorial,
+  ErrorConexionN8n,
   ErrorGeneracionRespuesta,
   ErrorRespuestaInvalidaN8n,
   ErrorServicioEmbeddings,
   ErrorSolicitudInvalidaN8n,
   ErrorTiempoAgotadoN8n,
 } = await import('../src/integrations/n8n.errors.js');
+const { ServicioIndexacionArticulos } = await import('../src/services/articleIndexing.service.js');
 
 function crearRespuestaSimulada(status, cuerpo, { textoCrudo = null } = {}) {
   return {
@@ -237,4 +244,92 @@ test('mapearArticuloAContrato devuelve exactamente los campos del contrato', () 
     status: 'active',
     verified: true,
   });
+});
+
+test('distingue el timeout de un fallo de conexion', async () => {
+  const comun = { urlBase: 'http://localhost:5678/webhook', secreto: 'clave' };
+  const consulta = { query: 'red', topK: 5, threshold: 0.75 };
+
+  // Abortado por nuestro temporizador -> 504 N8N_TIMEOUT
+  const clienteTimeout = new ClienteN8n({
+    ...comun,
+    tiempoEsperaMs: 25,
+    fetchImpl: (_url, { signal }) =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })));
+      }),
+  });
+  await assert.rejects(() => clienteTimeout.buscarSemantico(consulta), (error) => {
+    assert.ok(error instanceof ErrorTiempoAgotadoN8n);
+    assert.equal(error.status, 504);
+    assert.equal(error.code, 'N8N_TIMEOUT');
+    return true;
+  });
+
+  // n8n apagado: conexion rechazada -> 502 N8N_UNAVAILABLE, no un timeout
+  const clienteCaido = new ClienteN8n({
+    ...comun,
+    tiempoEsperaMs: 5000,
+    fetchImpl: async () => {
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+    },
+  });
+  await assert.rejects(() => clienteCaido.buscarSemantico(consulta), (error) => {
+    assert.ok(error instanceof ErrorConexionN8n, 'deberia ser ErrorConexionN8n y no ErrorTiempoAgotadoN8n');
+    assert.ok(!(error instanceof ErrorTiempoAgotadoN8n));
+    assert.equal(error.status, 502);
+    assert.equal(error.code, 'N8N_UNAVAILABLE');
+    return true;
+  });
+});
+
+test('las sobreescrituras validadas se aplican sobre el contrato', async () => {
+  const FILA = {
+    id: 12,
+    titulo: ' Sin internet ',
+    categoria_nombre: 'Conectividad',
+    problema: 'No navega',
+    sintomas: 'Sin red',
+    causa: 'DNS',
+    solucion: 'Reiniciar',
+    estado: 'BORRADOR',
+    verificado: 0,
+  };
+  const enviados = [];
+  const servicio = new ServicioIndexacionArticulos({
+    clienteN8n: {
+      async indexarArticulo(payload) {
+        enviados.push(payload);
+        return { status: 'indexed' };
+      },
+    },
+    baseDatos: { async execute() { return [[FILA]]; } },
+  });
+
+  // Sin sobreescrituras: manda lo que dice la fila (BORRADOR -> inactive)
+  await servicio.indexarPorId(12);
+  assert.equal(enviados[0].title, 'Sin internet');
+  assert.equal(enviados[0].status, 'inactive');
+  assert.equal(enviados[0].verified, false);
+
+  // Con sobreescrituras: deben ganarle a la fila
+  await servicio.indexarPorId(12, {
+    title: 'Titulo corregido',
+    status: 'active',
+    verified: true,
+    solution: 'Renovar IP',
+  });
+  const payload = enviados[1];
+  assert.equal(payload.title, 'Titulo corregido');
+  assert.equal(payload.status, 'active');
+  assert.equal(payload.verified, true);
+  assert.equal(payload.solution, 'Renovar IP');
+  // Lo que no se sobreescribe se conserva de la fila
+  assert.equal(payload.problem, 'No navega');
+  assert.equal(payload.category, 'Conectividad');
+  assert.equal(payload.articleId, 12);
+  // Y no se cuelan claves fuera del contrato
+  assert.deepEqual(Object.keys(payload).sort(), [
+    'articleId', 'category', 'cause', 'problem', 'solution', 'status', 'symptoms', 'title', 'verified',
+  ]);
 });
