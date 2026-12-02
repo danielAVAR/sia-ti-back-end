@@ -13,7 +13,8 @@ export async function detail(req, res) {
 
 export async function assistIncident(req, res, next) {
   try {
-    const resultado = await servicioAsistenciaIA.asistirIncidente(req.params.id, req.body);
+    const { id, ...consulta } = req.dto;
+    const resultado = await servicioAsistenciaIA.asistirIncidente(id, consulta);
     res.status(200).json(resultado);
   } catch (error) {
     next(error);
@@ -22,7 +23,7 @@ export async function assistIncident(req, res, next) {
 
 export async function semanticSearch(req, res, next) {
   try {
-    const resultado = await servicioAsistenciaIA.buscarSemanticamente(req.body);
+    const resultado = await servicioAsistenciaIA.buscarSemanticamente(req.dto);
     res.status(200).json(resultado);
   } catch (error) {
     next(error);
